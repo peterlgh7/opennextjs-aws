@@ -80,6 +80,14 @@ export function applyRule(
 }
 
 /**
+ * The last parsed code.
+ *
+ * Several patches run on the same file and most of them do not change it.
+ * Keeping its tree avoids parsing the large Next.js runtimes once per patch.
+ */
+let lastParsed: { code: string; lang: Lang; root: SgNode } | undefined;
+
+/**
  * Parse a file and obtain its root.
  *
  * @param path The file path
@@ -98,7 +106,10 @@ export function parseFile(path: string, lang = Lang.TypeScript): SgNode {
  * @returns The root node for the code string.
  */
 export function parseCode(code: string, lang = Lang.TypeScript): SgNode {
-  return parse(lang, code).root();
+  if (lastParsed?.code !== code || lastParsed.lang !== lang) {
+    lastParsed = { code, lang, root: parse(lang, code).root() };
+  }
+  return lastParsed.root;
 }
 
 /**
@@ -118,7 +129,7 @@ export function patchCode(
   rule: string | RuleConfig,
   { lang = Lang.TypeScript, once = false } = {},
 ): string {
-  const node = parse(lang, code).root();
+  const node = parseCode(code, lang);
   const { edits } = applyRule(rule, node, { once });
   return node.commitEdits(edits);
 }

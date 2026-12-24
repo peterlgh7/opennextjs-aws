@@ -141,42 +141,41 @@ export async function applyCodePatches(
       .map((patch) => ({ patch, name }));
   });
 
-  await Promise.all(
-    tracedFiles.map(async (filePath) => {
-      // We check the filename against the filter to see if we should apply the patch
-      const patchMatchingPath = patchesToApply.filter(({ patch }) => {
-        return filePath.match(patch.pathFilter);
-      });
-      if (patchMatchingPath.length === 0) {
-        return;
+  // Patch the files one by one: patching is synchronous, and `parseCode` only keeps the last parsed code
+  for (const filePath of tracedFiles) {
+    // We check the filename against the filter to see if we should apply the patch
+    const patchMatchingPath = patchesToApply.filter(({ patch }) => {
+      return filePath.match(patch.pathFilter);
+    });
+    if (patchMatchingPath.length === 0) {
+      continue;
+    }
+    const content = await fs.readFile(filePath, "utf-8");
+    // We filter a last time against the content this time
+    const patchToApply = patchMatchingPath.filter(({ patch }) => {
+      if (!patch.contentFilter) {
+        return true;
       }
-      const content = await fs.readFile(filePath, "utf-8");
-      // We filter a last time against the content this time
-      const patchToApply = patchMatchingPath.filter(({ patch }) => {
-        if (!patch.contentFilter) {
-          return true;
-        }
-        return content.match(patch.contentFilter);
-      });
-      if (patchToApply.length === 0) {
-        return;
-      }
+      return content.match(patch.contentFilter);
+    });
+    if (patchToApply.length === 0) {
+      continue;
+    }
 
-      // We apply the patches
-      let patchedContent = content;
+    // We apply the patches
+    let patchedContent = content;
 
-      for (const { patch, name } of patchToApply) {
-        logger.debug(`Applying code patch: ${name} to ${filePath}`);
-        patchedContent = await patch.patchCode({
-          code: patchedContent,
-          filePath,
-          tracedFiles,
-          manifests,
-          buildOptions,
-        });
-      }
-      await fs.writeFile(filePath, patchedContent);
-    }),
-  );
+    for (const { patch, name } of patchToApply) {
+      logger.debug(`Applying code patch: ${name} to ${filePath}`);
+      patchedContent = await patch.patchCode({
+        code: patchedContent,
+        filePath,
+        tracedFiles,
+        manifests,
+        buildOptions,
+      });
+    }
+    await fs.writeFile(filePath, patchedContent);
+  }
   logger.timeEnd("Applying code patches");
 }
