@@ -2,6 +2,7 @@ import * as fs from "node:fs/promises";
 import logger from "../../logger.js";
 import type { getManifests } from "../copyTracedFiles.js";
 import * as buildHelper from "../helper.js";
+import { createUnusedRuntimeFilter } from "./unusedRuntimes.js";
 
 /**
  * Accepted formats:
@@ -141,8 +142,16 @@ export async function applyCodePatches(
       .map((patch) => ({ patch, name }));
   });
 
+  const isUnusedRuntime = createUnusedRuntimeFilter(
+    buildOptions,
+    manifests.config,
+  );
+
   await Promise.all(
     tracedFiles.map(async (filePath) => {
+      if (isUnusedRuntime(filePath)) {
+        return;
+      }
       // We check the filename against the filter to see if we should apply the patch
       const patchMatchingPath = patchesToApply.filter(({ patch }) => {
         return filePath.match(patch.pathFilter);
